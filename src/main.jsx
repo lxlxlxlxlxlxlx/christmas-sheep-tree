@@ -1,17 +1,22 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
-  Aperture, CircleHelp, ImagePlus, Images, Mouse, Music2, Pause, PenLine, Play,
-  Settings2, Snowflake, Sparkles, Trash2, TreePine, Upload, X,
+  Aperture, CircleHelp, ImagePlus, Images, Music2, Pause, PenLine, Play, RotateCcw,
+  Settings2, Heart, Orbit, Sparkles, Trash2, TreePine, Upload, X, Hand, HandGrab, Pointer,
+  Maximize, Minimize, Camera, MoveHorizontal, ScanLine, Mouse, Stars,
 } from 'lucide-react'
 import { dateCountdown, defaultPhotos, localRead, localWrite, photoStorage } from './data'
 import { useSound } from './sound'
-import { Intro } from './intro'
+import { labels, useHands } from './hands'
+import { useSparkles } from './sparkles'
+import '@fontsource/great-vibes/latin-400.css'
+import '@fontsource/cormorant-garamond/latin-600.css'
+import '@fontsource/cormorant-garamond/latin-600-italic.css'
 import './styles.css'
 
 const lite=new URLSearchParams(location.search).has('lite')
 const initialSettings={
-  particles:lite?1500:6000,sheep:lite?64:120,bells:lite?70:160,
+  particles:lite?1500:6000,sheep:lite?18:26,bells:lite?86:138,
   primary:'#ffd98a',accent:'#ff5964',bellColor:'#f2c14e',
 }
 const emptyHand={x:.5,y:.5,present:false,gesture:'idle'}
@@ -61,7 +66,7 @@ function Range({label,value,min,max,step,onChange}) {
   </div>
 }
 
-function Settings({settings,setSettings,mode,setMode,sound}) {
+function Settings({settings,setSettings,mode,setMode,sound,assemble}) {
   const set=(key,value)=>setSettings(previous=>({...previous,[key]:value}))
   return <>
     <section className="panel-section">
@@ -80,7 +85,9 @@ function Settings({settings,setSettings,mode,setMode,sound}) {
       <div className="segmented" aria-label="展示模式">
         <button onClick={()=>setMode('tree')} aria-pressed={mode==='tree'}><TreePine size={15}/> 圣诞树</button>
         <button onClick={()=>setMode('float')} aria-pressed={mode==='float'}><Sparkles size={15}/> 星光漂浮</button>
+        <button onClick={()=>setMode('heart')} aria-pressed={mode==='heart'}><Heart size={15}/> 许愿爱心</button>
       </div>
+      <button className="secondary replay" onClick={assemble}><Stars size={16}/> 重玩五次点亮</button>
     </section>
     <section className="panel-section">
       <h3>星光粒子</h3>
@@ -92,14 +99,14 @@ function Settings({settings,setSettings,mode,setMode,sound}) {
     </section>
     <section className="panel-section">
       <h3>小羊与彩球</h3>
-      <Range label="小羊数量" min={0} max={600} step={1} value={settings.sheep} onChange={value=>set('sheep',value)}/>
+      <Range label="小羊数量" min={0} max={60} step={1} value={settings.sheep} onChange={value=>set('sheep',value)}/>
       <Range label="彩球数量" min={0} max={600} step={1} value={settings.bells} onChange={value=>set('bells',value)}/>
       <Color label="彩球主色" value={settings.bellColor} onChange={value=>set('bellColor',value)}/>
     </section>
   </>
 }
 
-const titles={settings:'圣诞布置',gallery:'回忆相册',name:'祝福语',help:'操作指南'}
+const titles={settings:'圣诞布置',gallery:'回忆相册',name:'祝福语',help:'玩法指南',hands:'手势互动'}
 function Panel({kind,close,children}) {
   const ref=useRef(null)
   useEffect(()=>{
@@ -146,10 +153,11 @@ function BlessingForm({name,message,onSave,onClose}) {
   </div>
 }
 
-function Gallery({items,upload,remove,notice}) {
+function Gallery({items,upload,remove,notice,illustrations,setIllustrations}) {
   return <div className="gallery-panel">
-    <p>添加照片后，相框会出现在树旁。轻点相框会翻转，然后碎成星光。照片只保存在当前浏览器。</p>
+    <p>添加照片后，相框会出现在树旁。轻点相框可让它翻转、淡出。照片只保存在当前浏览器。</p>
     <FileButton accept="image/jpeg,image/png,image/webp" multiple onFiles={upload}><ImagePlus size={16}/> 上传照片</FileButton>
+    <label className="illustrations"><input type="checkbox" checked={illustrations} onChange={e=>setIllustrations(e.target.checked)}/> 在树旁展示冬夜插画</label>
     {notice&&<p className="notice" role="status">{notice}</p>}
     <div className="gallery-grid">
       {items.map(item=><figure className="gallery-tile" key={item.id}>
@@ -161,37 +169,53 @@ function Gallery({items,upload,remove,notice}) {
   </div>
 }
 
-function Help() {
+function Guide({start}) {
   return <div className="help-list">
-    <p><Mouse size={19}/><span><strong>组装圣诞树</strong>轻点画面，星光会绽开再逐层聚成树。点满五次后，镜头开始环绕。</span></p>
-    <p><Sparkles size={19}/><span><strong>按住绽放</strong>按住画面让星光与小羊散开，松手后回到当前进度。</span></p>
-    <p><Images size={19}/><span><strong>相框</strong>轻点相框可翻转拉近，转完后碎成粒子。</span></p>
-    <p><TreePine size={19}/><span><strong>旋转和缩放</strong>拖动画面旋转，滚轮或双指缩放。</span></p>
+    <div className="guide-lamb" aria-hidden="true"/>
+    {start?<p>开启摄像头后，面向镜头伸手。画面仅在本机识别，切到后台时相机会自动关闭。</p>:<>
+      <p><Mouse/><span><strong>摸摸小羊</strong>轻点小羊让它跳起来，长按空白处绽放星光。</span></p>
+      <p><MoveHorizontal/><span><strong>环绕与缩放</strong>拖动旋转，滚轮或双指缩放。点「回正」恢复初始视角。</span></p>
+      <p><Orbit/><span><strong>巡游</strong>穿过树下的羊群，再绕树飞向星光。拖动画面或点「退出」返回。</span></p>
+      <p><TreePine/><span><strong>点亮圣诞树</strong>在「装扮」里选「重玩五次点亮」，再轻点空白处五次。</span></p>
+    </>}
+    <p><Hand/><span><strong>张开手掌</strong>让小羊和星光飞向四周，握拳聚拢。</span></p>
+    <p><Pointer/><span><strong>伸出食指</strong>左右划动，转动圣诞树。</span></p>
+    <p><HandGrab/><span><strong>捏合拇指和食指</strong>对准小羊捏住带它飞，松手送它回家。</span></p>
+    <p><Heart/><span><strong>比个耶</strong>伸出食指和中指，把星光变成跳动的爱心。</span></p>
+    <p><ScanLine/><span><strong>双手缩放</strong>两手拉开看细节，靠近看全景。</span></p>
+    {start&&<button className="primary" onClick={start}><Camera size={18}/> 打开摄像头</button>}
   </div>
 }
 
 function App() {
-  const [intro,setIntro]=useState(true)
-  const [revealing,setRevealing]=useState(false)
   const [name,setName]=useState(()=>localRead(storageKeys.name,''))
   const [message,setMessage]=useState(()=>localRead(storageKeys.message,'圣诞快乐'))
   const [panel,setPanel]=useState(null)
   const [mode,setMode]=useState('tree')
   const [settings,setSettings]=useState(initialSettings)
   const [status,setStatus]=useState('idle')
-  const [build,setBuild]=useState({step:0,total:5,orbit:false})
+  const [remaining,setRemaining]=useState(5)
+  const [touring,setTouring]=useState(false)
+  const [full,setFull]=useState(false)
   const [error,setError]=useState(false)
   const [defaults]=useState(defaultPhotos)
+  const [illustrations,setIllustrations]=useState(false)
   const [removed,setRemoved]=useState(()=>localRead(storageKeys.removed,[]))
   const [uploads,setUploads]=useState([])
   const [notice,setNotice]=useState('')
   const view=useRef(null), world=useRef(null), hand=useRef(emptyHand), audio=useRef(0), photoUrls=useRef(new Set())
   const sound=useSound(audio)
+  const hands=useHands(hand)
+  const sparks=useSparkles(hand)
+  useEffect(()=>{
+    const sync=()=>setFull(Boolean(document.fullscreenElement))
+    document.addEventListener('fullscreenchange',sync)
+    return ()=>document.removeEventListener('fullscreenchange',sync)
+  },[])
   const photos=[...defaults.filter(item=>!removed.includes(item.id)),...uploads]
   const sceneSettings=useRef(null)
-  sceneSettings.current={settings,photos,mode}
+  sceneSettings.current={settings,photos:illustrations?photos:uploads,mode}
 
-  useEffect(()=>{loadScene().catch(()=>{})},[])
 
   useEffect(()=>{
     let cancelled=false
@@ -211,14 +235,13 @@ function App() {
   },[])
 
   useEffect(()=>{
-    if(!revealing)return
     let cancelled=false
     loadScene().then(({createWorld})=>{
       if(cancelled)return
       const latest=sceneSettings.current
       world.current=createWorld(view.current,{
         lite,config:latest.settings,hand,audio,onStatus:setStatus,
-        onBuild:(step,total,orbit)=>setBuild({step,total,orbit}),
+        onSpark:sparks.emit,onTour:setTouring,onRemaining:setRemaining,
       })
       world.current.photos(latest.photos)
       world.current.setMode(latest.mode)
@@ -228,10 +251,10 @@ function App() {
       setError(true)
     })
     return ()=>{cancelled=true;world.current?.dispose();world.current=null}
-  },[revealing])
+  },[])
   useEffect(()=>{world.current?.config(settings)},[settings])
   useEffect(()=>{world.current?.setMode(mode)},[mode])
-  useEffect(()=>{world.current?.photos(photos)},[defaults,removed,uploads])
+  useEffect(()=>{world.current?.photos(illustrations?photos:uploads)},[uploads,removed,illustrations])
 
   async function uploadPhotos(files) {
     const valid=files.filter(file=>['image/jpeg','image/png','image/webp'].includes(file.type)
@@ -282,61 +305,71 @@ function App() {
     localWrite(storageKeys.name,value)
     localWrite(storageKeys.message,wish)
   }
-  const gestureLabel=build.orbit?'环绕观赏':status==='burst'?'绽放':`组装 ${build.step}/${build.total}`
   const wishLine=name?`${name}，${message}`:message
-  return <div className="app" data-lite={lite}>
-    <audio ref={sound.element} preload="none"/>
+  const cameraOn=hands.state!=='off'
+  const reset=()=>{setMode('tree');world.current?.reset()}
+  return <div className="app" data-lite={lite} data-touring={touring} data-magic={status==='burst'||status==='heart'||mode==='float'}>
+    <audio ref={sound.element} preload="none" loop/>
     <div className="world" ref={view}/>
-    {revealing&&<>
-      <div className="scene-shade" aria-hidden="true"/>
-      <header className="topbar">
-        <div className="brand"><div className="brand-icon"><Snowflake size={23} strokeWidth={1.35}/></div><span>Flock <em>Noël</em></span></div>
-        <div className="header-actions">
-          <div className="status" data-active={status==='burst'||build.orbit} aria-live="polite">
-            <span className="status-dot"/><span>{mode==='tree'?'圣诞树':'星光漂浮'}</span><i/><span>{gestureLabel}</span>{lite&&<small>LITE</small>}
-          </div>
-          <button type="button" className="icon-button music-toggle" aria-label={sound.playing?'暂停音乐':'播放音乐'}
-            title={sound.title} onClick={sound.toggle} aria-pressed={sound.playing}>
-            {sound.playing?<Pause size={17}/>:<Music2 size={19}/>}
-          </button>
-        </div>
-      </header>
-      <main className="hero">
-        <div className="hero-copy">
-          <h1 lang="en">Merry <em>Christmas</em></h1>
-          <p className={'hero-wish'+(name?' is-personal':'')}>{wishLine}</p>
-          <div className="hero-actions">
-            <Countdown/>
-            <button type="button" className="name-button" onClick={()=>setPanel('name')}>
-              <PenLine size={13}/>{name?'编辑祝福':'定制祝福'}
-            </button>
-          </div>
-          <p className="build-hint">
-            {build.orbit?'圣诞树已点亮，镜头正在环绕。按住画面可再次绽放。':`轻点画面组装羊群圣诞树（${build.step}/${build.total}）`}
-          </p>
-        </div>
-      </main>
+    <canvas className="sparkles" ref={sparks.canvas} aria-hidden="true"/>
+    <div className="scene-shade" aria-hidden="true"/>
+    <header className="topbar">
+      <div className="brand">
+        <svg width="39" height="39" viewBox="0 0 44 44" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M10 21C2 19 4 11 10 11Q9 4 17 6Q22 0 27 6Q34 4 34 11C41 11 41 20 35 21Q39 29 33 31Q32 39 24 37Q19 41 14 36Q6 35 8 28Q3 25 10 21Z"/>
+          <path d="M13 17C9 16 4 18 2 24Q8 27 13 21C12 39 32 39 31 21Q36 27 42 24Q39 16 31 17M13 17Q16 11 22 14Q27 11 31 17M20 26Q22 28 24 26"/>
+          <circle cx="17.5" cy="21" r="1" fill="currentColor"/><circle cx="26.5" cy="21" r="1" fill="currentColor"/>
+        </svg>
+        <span>Flock <em>Noël</em></span>
+      </div>
+      <div className="header-actions">
+        <button type="button" className="icon-button" aria-label={sound.playing?'暂停音乐':'播放音乐'} title={sound.playing?'暂停音乐':'播放音乐'} onClick={sound.toggle} aria-pressed={sound.playing}>
+          {sound.playing?<Pause/>:<Music2/>}
+        </button>
+        <button className="icon-button" title="玩法指南" aria-label="玩法指南" onClick={()=>setPanel('help')}><CircleHelp/></button>
+        {document.fullscreenEnabled&&<button className="icon-button" title={full?'退出全屏':'全屏欣赏'} aria-label={full?'退出全屏':'全屏欣赏'} onClick={()=>full?document.exitFullscreen():document.documentElement.requestFullscreen()}>{full?<Minimize/>:<Maximize/>}</button>}
+      </div>
+    </header>
+    <main className="hero" inert={touring}>
+      <h1 lang="en"><span>Merry</span> <span>Christmas</span></h1>
+      <div className="wish">
+        <button className="edit" title="编辑祝福" aria-label="编辑祝福" onClick={()=>setPanel('name')}>
+          <span>{wishLine}</span><PenLine size={13}/>
+        </button>
+      </div>
+      <button className="primary gesture" aria-pressed={cameraOn} onClick={()=>cameraOn?hands.stop():setPanel('hands')}>
+        {cameraOn?<X size={19}/>:<Hand size={19}/>}
+        {cameraOn?'关闭手势':'开启手势互动'}
+      </button>
+    </main>
+    {status==='heart'&&<div className="dedication"><span>For you</span><strong>{wishLine}</strong></div>}
+    <div className="camera" hidden={!cameraOn}>
+      <video ref={hands.video} muted autoPlay playsInline/>
+      <span role="status">{hands.state==='permission'?'等待相机授权…':hands.state==='loading'?'正在准备手势…':labels[hands.gesture]}</span>
+      <button aria-label="关闭摄像头" onClick={hands.stop}><X size={14}/></button>
+    </div>
+    <footer className="footer">
+      <Countdown/>
       <nav className="dock" aria-label="场景工具">
-        <button onClick={()=>setPanel('settings')}><Settings2 size={20}/><span>圣诞布置</span></button>
-        <button onClick={()=>setPanel('gallery')}><Images size={20}/><span>回忆相册</span></button>
-        <button onClick={()=>setPanel('help')}><CircleHelp size={20}/><span>操作指南</span></button>
+        <button onClick={()=>setPanel('settings')}><Settings2/><span>装扮</span></button>
+        <button onClick={()=>setPanel('gallery')}><Images/><span>相册</span></button>
+        <button data-active={status==='burst'} onClick={()=>{setMode('tree');world.current?.burst()}}><Sparkles/><span>绽放</span></button>
+        <button onClick={()=>{hands.stop();setMode('tree');world.current?.tour()}} aria-pressed={touring}><Orbit/><span>{touring?'退出':'巡游'}</span></button>
+        <button onClick={reset}><RotateCcw/><span>回正</span></button>
       </nav>
-      <footer className="footer">
-        <div className="quick-hints">
-          <span><Mouse size={15}/><span className="mouse-text">拖动旋转 · 滚轮缩放</span><span className="touch-text">拖动旋转 · 双指缩放</span></span>
-          <i/>
-          <span><Sparkles size={15}/>轻点组装 · 按住绽放</span>
-        </div>
-      </footer>
-      {error&&<div className="world-error" role="alert"><Aperture size={21}/> 当前设备无法打开 3D 场景。请检查浏览器的 WebGL 支持。<a href="?lite">试用轻量模式</a></div>}
-      {panel&&<Panel key={panel} kind={panel} close={()=>setPanel(null)}>
-        {panel==='settings'&&<Settings settings={settings} setSettings={setSettings} mode={mode} setMode={setMode} sound={sound}/>}
-        {panel==='gallery'&&<Gallery items={photos} upload={uploadPhotos} remove={deletePhoto} notice={notice}/>}
-        {panel==='name'&&<BlessingForm name={name} message={message} onSave={saveBlessing} onClose={()=>setPanel(null)}/>}
-        {panel==='help'&&<Help/>}
-      </Panel>}
-    </>}
-    {intro&&<Intro name={name} message={message} onReveal={()=>setRevealing(true)} onFinish={()=>setIntro(false)}/>}
+      <div className="hints"><Mouse size={16}/><span>拖动旋转 · 滚轮缩放</span></div>
+    </footer>
+    {status==='assemble'&&<div className="toast">再点 {remaining} 次，点亮圣诞树</div>}
+    {hands.error&&<div className="toast" role="alert">{hands.error}<button aria-label="关闭提示" onClick={hands.dismiss}><X size={16}/></button></div>}
+    {error&&<div className="toast" role="alert"><Aperture size={21}/> 当前设备无法打开 3D 场景。<a href="?lite">试用轻量模式</a></div>}
+    {panel&&<Panel key={panel} kind={panel} close={()=>setPanel(null)}>
+      {panel==='settings'&&<Settings settings={settings} setSettings={setSettings} mode={mode} setMode={setMode} sound={sound}
+        assemble={()=>{setPanel(null);setMode('tree');world.current?.assemble()}}/>}
+      {panel==='gallery'&&<Gallery items={photos} illustrations={illustrations} setIllustrations={setIllustrations} upload={uploadPhotos} remove={deletePhoto} notice={notice}/>}
+      {panel==='name'&&<BlessingForm name={name} message={message} onSave={saveBlessing} onClose={()=>setPanel(null)}/>}
+      {panel==='help'&&<Guide/>}
+      {panel==='hands'&&<Guide start={()=>{setPanel(null);hands.start()}}/>}
+    </Panel>}
   </div>
 }
 createRoot(document.getElementById('root')).render(<App/>)

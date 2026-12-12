@@ -1,114 +1,107 @@
 import { useEffect, useRef, useState } from 'react'
 
-export const defaultTrack='https://nobody-r.github.io/christmas-tree/audio/christmas-by-ikson.mp3'
+// A short original music-box waltz. Schedule ahead against the audio clock so
+// the notes keep their timing while the GPU is busy with the Christmas tree.
+function waltz(context, output) {
+  const chords=[[48,55,64],[45,52,60],[41,48,57],[43,50,59],
+    [48,55,64],[40,47,55],[41,48,57],[43,50,59]]
+  const melody=[
+    [76,79,84,0,83,79],[81,0,76,72,0,74],[77,81,84,88,0,84],[83,0,79,0,74,0],
+    [76,79,84,0,88,91],[86,0,83,79,76,0],[81,84,89,88,86,81],[79,83,86,0,84,0],
+  ]
+  const bus=context.createGain()
+  bus.gain.value=.7
+  bus.connect(output)
+  let step=0,when=context.currentTime+.03
+  function note(pitch,at,volume,duration) {
+    const frequency=440*2**((pitch-69)/12)
+    for(const [ratio,weight] of [[1,1],[2.007,.23],[3.984,.068]]) {
+      const osc=context.createOscillator(),gain=context.createGain()
+      osc.frequency.value=frequency*ratio
+      osc.connect(gain);gain.connect(bus)
+      gain.gain.setValueAtTime(.0001,at)
+      gain.gain.exponentialRampToValueAtTime(volume*weight,at+.012)
+      gain.gain.exponentialRampToValueAtTime(.0001,at+duration/Math.sqrt(ratio))
+      osc.start(at);osc.stop(at+duration+.06)
+    }
+  }
+  function schedule(){
+    if(when<context.currentTime)when=context.currentTime+.03
+    while(when<context.currentTime+.34){
+      const bar=Math.floor(step/6)%8,beat=step%6
+      if(beat%2===0)note(chords[bar][beat/2],when,.085,2.7)
+      if(melody[bar][beat])note(melody[bar][beat],when,.091,2)
+      when+=.293
+      step++
+    }
+  }
+  schedule()
+  const timer=setInterval(schedule,100)
+  return ()=>{
+    clearInterval(timer)
+    bus.gain.setTargetAtTime(0,context.currentTime,.025)
+    setTimeout(()=>bus.disconnect(),160)
+  }
+}
 
 export function useSound(level) {
-  const element=useRef(null), graph=useRef(null), requested=useRef(true), revision=useRef(0), localUrl=useRef(null)
+  const element=useRef(null), graph=useRef(null), stopScore=useRef(null), url=useRef(null)
   const [playing,setPlaying]=useState(false)
-  const [blocked,setBlocked]=useState(false)
-  const [title,setTitle]=useState('上传一首本地音乐')
+  const [title,setTitle]=useState('雪夜圆舞曲 · 八音盒')
   const [failed,setFailed]=useState(false)
-  const [file,setFile]=useState(null)
 
-  function connect() {
-    const AudioContext=window.AudioContext||window.webkitAudioContext
-    if(!AudioContext)return
-    if(!graph.current) {
-      const context=new AudioContext()
-      const source=context.createMediaElementSource(element.current)
-      const analyser=context.createAnalyser()
-      analyser.fftSize=256
-      analyser.smoothingTimeConstant=.79
-      source.connect(analyser)
-      analyser.connect(context.destination)
-      graph.current={context,analyser,values:new Uint8Array(analyser.frequencyBinCount)}
-    }
-    const context=graph.current.context
-    if(context.state==='suspended')context.resume().catch(()=>{})
-  }
-  async function play(interaction=false) {
-    const audio=element.current
-    if(!audio)return
-    const id=++revision.current
-    requested.current=true
-    if(interaction){try{connect()}catch{}}
-    try {
-      await audio.play()
-      if(id!==revision.current)return
-      setBlocked(false)
-      setFailed(false)
-    } catch(error) {
-      if(id!==revision.current)return
-      setBlocked(error.name==='NotAllowedError')
-      setFailed(error.name==='NotSupportedError')
-    }
-  }
-  function pause() {
-    revision.current++
-    requested.current=false
+  function stop(){
+    stopScore.current?.()
+    stopScore.current=null
     element.current?.pause()
-    setBlocked(false)
+    setPlaying(false)
   }
-  function unlock() {
-    if(!requested.current || !element.current)return
-    if(element.current.paused)play(true)
-    else {try{connect()}catch{}}
+  async function play() {
+    try {
+      if(!graph.current){
+        const context=new (window.AudioContext||window.webkitAudioContext)()
+        const analyser=context.createAnalyser()
+        analyser.fftSize=256
+        context.createMediaElementSource(element.current).connect(analyser)
+        analyser.connect(context.destination)
+        graph.current={context,analyser,data:new Uint8Array(analyser.frequencyBinCount)}
+        element.current.volume=.55
+      }
+      const {context,analyser}=graph.current
+      await context.resume()
+      if(url.current)await element.current.play()
+      else stopScore.current??=waltz(context,analyser)
+      setPlaying(true)
+      setFailed(false)
+    }catch{stop();setFailed(true)}
   }
-  function upload(file) {
+  function upload(file){
     if(!file)return
-    if(localUrl.current)URL.revokeObjectURL(localUrl.current)
-    localUrl.current=URL.createObjectURL(file)
-    element.current.src=localUrl.current
+    stop()
+    if(url.current)URL.revokeObjectURL(url.current)
+    url.current=URL.createObjectURL(file)
+    element.current.src=url.current
     setTitle(file.name)
-    setFile(file)
-    setFailed(false)
-    play(true)
+    play()
   }
-  function setSource(url,name='分享的音乐') {
-    if(localUrl.current)URL.revokeObjectURL(localUrl.current)
-    localUrl.current=url
-    if(element.current)element.current.src=url
-    setTitle(name)
-    setFailed(false)
-    play(true)
-  }
-
   useEffect(()=>{
-    const audio=element.current
-    const start=()=>setPlaying(true)
-    const stop=()=>setPlaying(false)
-    const error=()=>{
-      setPlaying(false)
-      setFailed(true)
-    }
-    audio.addEventListener('playing',start)
-    audio.addEventListener('pause',stop)
-    audio.addEventListener('error',error)
-    audio.volume=.58
-    if(audio.getAttribute('src'))play()
+    if(!playing)return
     let frame
-    function analyse(){
-      const chain=graph.current
-      if(chain && !audio.paused){
-        chain.analyser.getByteFrequencyData(chain.values)
-        let sum=0
-        for(let i=1;i<chain.values.length;i++)sum+=chain.values[i]
-        level.current=Math.min(1,sum/((chain.values.length-1)*72))
-      }else level.current=0
-      frame=requestAnimationFrame(analyse)
+    function sample(){
+      const {analyser,data}=graph.current
+      analyser.getByteFrequencyData(data)
+      let sum=0
+      for(let i=1;i<17;i++)sum+=data[i]
+      level.current=Math.min(1,sum/1200)
+      frame=requestAnimationFrame(sample)
     }
-    frame=requestAnimationFrame(analyse)
-    return ()=>{
-      revision.current++
-      audio.pause()
-      audio.removeEventListener('playing',start)
-      audio.removeEventListener('pause',stop)
-      audio.removeEventListener('error',error)
-      cancelAnimationFrame(frame)
-      graph.current?.context.close().catch(()=>{})
-      if(localUrl.current)URL.revokeObjectURL(localUrl.current)
-    }
-  },[level])
-
-  return {element,playing,blocked,title,failed,file,upload,unlock,setSource,toggle:()=>playing?pause():play(true)}
+    sample()
+    return ()=>{cancelAnimationFrame(frame);level.current=0}
+  },[playing,level])
+  useEffect(()=>()=>{
+    stopScore.current?.()
+    graph.current?.context.close().catch(()=>{})
+    if(url.current)URL.revokeObjectURL(url.current)
+  },[])
+  return {element,playing,title,failed,upload,toggle:()=>playing?stop():play()}
 }

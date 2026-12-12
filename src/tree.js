@@ -1,3 +1,4 @@
+import { makeFlock } from './flock'
 import * as T from 'three'
 import { random } from './random'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
@@ -44,10 +45,10 @@ function needleGeometry(lite) {
   const frosts=['#5d8473','#809d8c','#bacfbf'].map(color)
   const tip = new T.Vector3(), branch = new T.Vector3()
   const stock = new T.CylinderGeometry(.61,1,1,5,1).toNonIndexed()
-  const branches = lite ? 17 : 23
+  const branches = lite ? 22 : 32
   for(let tier=0; tier<branches; tier++) {
     const level=.055+tier/(branches-1)*.917
-    const spokes=Math.round(17-level*9)
+    const spokes=Math.round(22-level*10)
     for(let j=0; j<spokes; j++) {
       const theta=(j/spokes)*TAU+tier*.83+(rng()-.5)*.30
       const length=widthAt(level)*(.76+.30*rng())
@@ -71,15 +72,15 @@ function needleGeometry(lite) {
         dummy.updateMatrix()
         wood.push(stock.clone().applyMatrix4(dummy.matrix))
       }
-      const sprigs=lite?18:35
+      const sprigs=lite?17:26
       for(let k=0;k<sprigs;k++) {
         const u=.08+k/sprigs*.91
         const node=curve.getPoint(u)
         const angle=theta+(k%2?1:-1)*(.29+rng()*1.32)
         const alongX=Math.cos(angle), alongZ=Math.sin(angle)
-        const sprigLength=(.10+length*.175)*Math.pow(1-u,.45)*(.64+.61*rng())
+        const sprigLength=(.10+length*.23)*Math.pow(1-u,.45)*(.64+.61*rng())
         const sprigRise=.14+rng()*.55
-        const needles=lite?8:15
+        const needles=lite?8:12
         const spruce=shades[Math.floor(rng()*shades.length)]
         const under=rng()<.22
         for(let n=0;n<needles;n++) {
@@ -87,14 +88,14 @@ function needleGeometry(lite) {
           const xx=node.x+alongX*sprigLength*v
           const zz=node.z+alongZ*sprigLength*v
           const yy=node.y+sprigLength*v*sprigRise
-          const slender=(.095+rng()*.17+length*.016)*(1-v*.55)
+          const slender=(.17+rng()*.22+length*.021)*(1-v*.55)
           const ox=Math.cos(spin)*Math.sin(angle), oz=-Math.cos(spin)*Math.cos(angle)
           const oy=Math.sin(spin)*.78+(under?-.17:.22)
-          const blade=.012+rng()*.019
+          const blade=.026+rng()*.027
           const blX=Math.sin(angle)*blade, blZ=-Math.cos(angle)*blade
           vertices.push(xx-blX,yy-.007,zz-blZ,xx+blX,yy+.009,zz+blZ,
             xx+(ox+alongX*.40)*slender,yy+oy*slender,zz+(oz+alongZ*.40)*slender)
-          const frost=oy>.31 && rng()<.15 && u>.49
+          const frost=oy>.31 && rng()<.24 && u>.56
           const shade=frost?frosts[Math.floor(rng()*frosts.length)]:spruce
           const value=.52+rng()*.48
           colors.push(spruce.r*.48,spruce.g*.48,spruce.b*.48,
@@ -121,6 +122,8 @@ const pointVertex=`
   uniform float pixels;
   uniform float audio;
   uniform float garland;
+  uniform float heart;
+  uniform float beat;
   attribute vec3 drift;
   attribute vec3 color;
   attribute float seed;
@@ -136,14 +139,26 @@ const pointVertex=`
     float expansion=mix(floating*.76,1.,spread);
     vec3 p=mix(position,target,expansion);
     p+=expansion*vec3(sin(time*.61+s)*.61,cos(time*.48+s)*.56,sin(time*.54+s)*.62);
+    if (heart > .001) {
+      float angle=s+sin(time*.46+drift.z)*.031;
+      float depth=sin(drift.y*28.+time*.47);
+      float shell=.94+.12*cos(drift.x*7.81);
+      vec3 wish=vec3(16.*pow(abs(sin(angle)),3.)*sign(sin(angle)),
+        13.*cos(angle)-5.*cos(2.*angle)-2.*cos(3.*angle)-cos(4.*angle), depth*4.5);
+      wish *= .455*shell*(1.+beat*.06);
+      wish.y+=2.24;
+      wish.x*=min(1.,burstWidth*2.);
+      p=mix(p,wish,heart);
+    }
     float wave=.5+.5*sin(time*(1.3+seed*3.)+s*4.);
     vBurst=smoothstep(0.06,.78,spread);
     float chase=pow(.5+.5*sin(position.y*1.58-time*1.85),3.);
     float sparkle=mix(.67+.68*pow(wave,2.),.93+.21*wave+.23*chase,garland);
     vColor=color*(sparkle+audio*.35)*(1.+1.38*vBurst);
+    vColor=mix(vColor,mix(vec3(2.,.06,.12), vec3(1.4,.72,.21),step(.79,fract(37.*seed)))*wave,heart);
     vKind=kind;
     vec4 mv=modelViewMatrix*vec4(p,1.);
-    float sparkSize=size+vBurst*(3.8+5.1*seed*seed);
+    float sparkSize=size+vBurst*(3.8+5.1*seed*seed)+heart*2.;
     gl_PointSize=clamp(sparkSize*pixels*35./max(1.,-mv.z)*(1.+audio*.045),1.,94.);
     gl_Position=projectionMatrix*mv;
   }
@@ -158,9 +173,9 @@ const pointFragment=`
     float core=exp(-r*r*mix(44.,16.,vBurst));
     float halo=exp(-r*r*mix(9.,6.4,vBurst))*(1.-smoothstep(.57,1.,r));
     float glint=exp(-abs(p.x)*36.-abs(p.y)*6.)+exp(-abs(p.y)*41.-abs(p.x)*6.);
-    float brightness=halo*(.66+.17*vBurst)+core*.82+glint*vKind*.64;
+    float brightness=halo*(.66+.17*vBurst)+core*.82+glint*vKind*1.1;
     if(brightness<.015)discard;
-    gl_FragColor=vec4(vColor+core*.67,brightness);
+    gl_FragColor=vec4(vColor+core*.55,brightness);
     #include <colorspace_fragment>
   }
 `
@@ -169,7 +184,7 @@ export function makePoints(rows, garland=false) {
   for(const [name,size] of [['position',3],['drift',3],['color',3],['seed',1],['size',1],['kind',1]]) {
     geometry.setAttribute(name,new T.Float32BufferAttribute(rows.flatMap(row=>row[name]),size))
   }
-  const uniforms={ time:{value:0}, spread:{value:0}, floating:{value:0}, burstWidth:{value:1}, pixels:{value:1}, audio:{value:0}, garland:{value:garland?1:0} }
+  const uniforms={ heart:{value:0},beat:{value:0},time:{value:0}, spread:{value:0}, floating:{value:0}, burstWidth:{value:1}, pixels:{value:1}, audio:{value:0}, garland:{value:garland?1:0} }
   const material=new T.ShaderMaterial({uniforms,vertexShader:pointVertex,fragmentShader:pointFragment,transparent:true,
     blending:T.AdditiveBlending,depthWrite:false,toneMapped:false})
   const points=new T.Points(geometry,material)
@@ -205,10 +220,10 @@ function garland(lite) {
   const rng=random(36093)
   function location(t, braid=0) {
     const k=.088+.876*t
-    const a=t*TAU*7.15
+    const a=t*TAU*5.5
     const twist=t*TAU*35
-    const r=widthAt(k)*1.025+.095+Math.cos(a*2+.8)*.07+Math.cos(twist)*braid
-    const y=startY+height*k+Math.sin(a*2+.9)*.115+Math.sin(twist)*braid
+    const r=widthAt(k)*1.05+.121+Math.cos(a*2+.8)*.07+Math.cos(twist)*braid
+    const y=startY+height*k+Math.sin(a*3+.9)*.28+Math.sin(twist)*braid
     return new T.Vector3(Math.cos(a)*r,y,Math.sin(a)*r)
   }
   const makeCurve=braid=>new T.CatmullRomCurve3(Array.from({length:420},(_,i)=>location(i/419,braid)))
@@ -217,18 +232,22 @@ function garland(lite) {
   const gold=new T.MeshStandardMaterial({color:'#f3ad56',metalness:.64,roughness:.31,emissive:'#ffad48',emissiveIntensity:.79})
   const champagne=new T.MeshStandardMaterial({color:'#dbad72',metalness:.67,roughness:.34,emissive:'#ffd89e',emissiveIntensity:.40})
   const segments=lite?490:720
-  group.add(curveLine(curve,.019,gold,segments,5),curveLine(secondary,.012,champagne,segments,5))
+  group.add(curveLine(curve,.012,gold,segments,5),curveLine(secondary,.008,champagne,segments,5))
   const bulbs=[]
-  const colors=['#ffc774','#ffdf9e','#fff0c6','#ff9295','#83ead7'].map(color)
-  const count=lite?218:326
+  const colors=['#ffac45','#ffd38a','#fff0c6','#ff8639','#ffca5e'].map(color)
+  const count=lite?230:294
   for(let i=0;i<count;i++) {
     const progress=i/(count-1)
     const pos=(i%3===0?secondary:curve).getPointAt(progress)
     const accent=i%11===4 || i%11===8
-    const glint=i%23===0
+    const glint=i%17===0
     const tint=colors[glint?2:accent?(i%2?3:4):i%3===0?1:0]
     bulbs.push({position:pos.toArray(),drift:[0,0,0],color:tint.clone().multiplyScalar(glint?1.78:1.39).toArray(),
-      seed:rng(),size:glint?21:accent?11.6:8.1+rng()*3.8,kind:glint?.85:accent?.10:0})
+      seed:rng(),size:glint?34:accent?19:13+rng()*6,kind:glint?.85:accent?.10:0})
+  }
+  // A lower intensity, larger halo creates a warm pool of light on the foliage.
+  for(const lamp of bulbs.slice().filter((_,i)=>i%3===0)) {
+    bulbs.push({...lamp, color:[.15,.046,.007], size:38, kind:0})
   }
   const points=makePoints(bulbs,true)
   group.add(points)
@@ -261,7 +280,19 @@ function star() {
   const mesh=new T.Mesh(geom,material)
   const glow=makePoints([{position:[0,0,.05],drift:[0,0,0],color:color('#ffc77d').multiplyScalar(.86).toArray(),seed:.4,size:104,kind:.74}])
   const lamp=new T.PointLight('#ffc179',13,12,2)
-  group.add(mesh,glow,lamp)
+  const canvas=document.createElement('canvas')
+  canvas.width=canvas.height=256
+  const ctx=canvas.getContext('2d')
+  const light=ctx.createRadialGradient(128,128,0,128,128,128)
+  light.addColorStop(0,'#ffdf89')
+  light.addColorStop(.24,'#ffb43a6b')
+  light.addColorStop(.53,'#ff992525')
+  light.addColorStop(1,'#ffad3e00')
+  ctx.fillStyle=light
+  ctx.fillRect(0,0,256,256)
+  const halo=new T.Sprite(new T.SpriteMaterial({map:new T.CanvasTexture(canvas),blending:T.AdditiveBlending,depthWrite:false}))
+  halo.scale.set(5.7,5.7,1)
+  group.add(mesh,glow,lamp,halo)
   return { group,mesh,glow,lamp }
 }
 
@@ -327,265 +358,45 @@ function animateOrnaments(parts, motion) {
   }
 }
 
-function createSheepGeometry() {
-  const bodyGeo = new T.SphereGeometry(1, 12, 10)
-  bodyGeo.scale(1, 0.75, 0.85)
-  
-  const headGeo = new T.SphereGeometry(0.42, 10, 8)
-  headGeo.translate(0, 0.35, 0.72)
-  
-  const earGeo = new T.SphereGeometry(0.14, 6, 4)
-  earGeo.scale(1, 0.6, 0.4)
-  
-  const legGeo = new T.CylinderGeometry(0.1, 0.08, 0.5, 6)
-  
-  const fluffGeo = new T.SphereGeometry(0.22, 6, 5)
-  
-  return { bodyGeo, headGeo, earGeo, legGeo, fluffGeo }
-}
-
-const sheepWoolColors = [
-  '#fffaf2', '#f3eee4', '#ffe0ea', '#d7f4ff',
-  '#eadcff', '#d9ffe4', '#ffe7c4', '#f7d6e8',
-  '#e7f0ff', '#fdecc8', '#e5fff6', '#f8e4ff'
-]
-
-const sheepFaceColors = [
-  '#2d2d2d', '#3d3d3d', '#4a4a4a',
-  '#5a4a3a', '#6b5b4b', '#8b7b6b'
-]
-
-const accessoryColors = [
-  '#ff6b6b', '#4ecdc4', '#ffe66d', '#ff9ff3',
-  '#54a0ff', '#5f27cd', '#00d2d3', '#ff9f43',
-  '#10ac84', '#ee5a24'
-]
-
 function decorations(lite) {
   const rng=random(69917)
   const burstRng=random(86147)
-  const sheepGroup=new T.Group(), baubles=new T.Group()
-  
-  const ballMaterial=new T.MeshPhysicalMaterial({metalness:.74,roughness:.22,clearcoat:.8,clearcoatRoughness:.13,envMapIntensity:1.25})
+  const baubles=new T.Group()
+
+  const ballMaterial=new T.MeshPhysicalMaterial({metalness:.48,roughness:.24,clearcoat:.8,clearcoatRoughness:.13,envMapIntensity:1.25})
   const metal=new T.MeshStandardMaterial({color:'#f7bb64',metalness:.79,roughness:.29,envMapIntensity:1.22})
-  
-  const woolMaterial=new T.MeshStandardMaterial({roughness:.85,metalness:.05,envMapIntensity:.7})
-  const faceMaterial=new T.MeshStandardMaterial({roughness:.6,metalness:.1,envMapIntensity:.5})
-  const accessoryMaterial=new T.MeshStandardMaterial({roughness:.4,metalness:.3,envMapIntensity:1.0})
-  
+
   const caps=seedInstances(new T.CylinderGeometry(.49,.55,.38,9),metal,600)
   const balls=seedInstances(new T.SphereGeometry(1,lite?9:14,lite?7:10),ballMaterial,600)
   const bands=seedInstances(new T.TorusGeometry(1.005,.026,5,14),metal,600)
-  
-  const sheepBodies=seedInstances(new T.SphereGeometry(1,lite?8:12,lite?6:10),woolMaterial,600)
-  const sheepHeads=seedInstances(new T.SphereGeometry(0.42,lite?6:10,lite?5:8),faceMaterial,600)
-  const sheepEarsL=seedInstances(new T.SphereGeometry(0.14,6,4),faceMaterial,1200)
-  const sheepEarsR=seedInstances(new T.SphereGeometry(0.14,6,4),faceMaterial,1200)
-  const sheepLegsFL=seedInstances(new T.CylinderGeometry(0.09,0.07,0.45,6),faceMaterial,600)
-  const sheepLegsFR=seedInstances(new T.CylinderGeometry(0.09,0.07,0.45,6),faceMaterial,600)
-  const sheepLegsBL=seedInstances(new T.CylinderGeometry(0.09,0.07,0.45,6),faceMaterial,600)
-  const sheepLegsBR=seedInstances(new T.CylinderGeometry(0.09,0.07,0.45,6),faceMaterial,600)
-  const sheepFluff=seedInstances(new T.SphereGeometry(0.18,6,5),woolMaterial,3600)
-  const sheepAccessories=seedInstances(new T.TorusGeometry(0.28,0.06,8,16),accessoryMaterial,600)
-  const sheepHats=seedInstances(new T.ConeGeometry(0.22,0.4,8),accessoryMaterial,600)
-  const sheepBows=seedInstances(new T.SphereGeometry(0.12,6,4),accessoryMaterial,1200)
-  const eyeMaterial=new T.MeshStandardMaterial({color:'#1c140f',roughness:.35,metalness:.05})
-  const noseMaterial=new T.MeshStandardMaterial({color:'#e7a0a4',roughness:.45,metalness:.04,emissive:'#5a3032',emissiveIntensity:.15})
-  const sheepEyes=seedInstances(new T.SphereGeometry(0.09,7,6),eyeMaterial,1200)
-  const sheepNoses=seedInstances(new T.SphereGeometry(0.07,7,6),noseMaterial,600)
-  
-  const ballRows=[], sheepRows=[], ballMotion=[], sheepMotion=[]
-  
+
+  const ballRows=[], ballMotion=[]
   for(let i=0;i<600;i++) {
     const k=.112+Math.pow(rng(),1.14)*.79, a=rng()*TAU
-    const r=widthAt(k)*(.86+rng()*.16), s=(i<30?.17:.08)+Math.pow(rng(),1.7)*(i<30?.20:.16)
+    const r=widthAt(k)*(.94+rng()*.13), s=(i<30?.17:.08)+Math.pow(rng(),1.7)*(i<30?.20:.16)
     const [x,y,z]=[Math.cos(a)*r,startY+height*k,Math.sin(a)*r]
     place(balls,i,x,y,z,s,s*(.92+rng()*.15),s)
     place(caps,i,x,y+s*.97,z,s,s,s)
     place(bands,i,x,y,z,s,s,s,Math.PI*.5,0,rng()*.25)
     ballRows.push(rng())
     ballMotion.push(ornamentMotion(new T.Vector3(x,y,z),burstRng,.53))
-    
-    const onTree=i%3!==2
-    let sx,sy,sz,size,rot,isSitting
-    if(onTree){
-      const tk=.18+Math.pow(rng(),1.05)*.68
-      const ta=rng()*TAU
-      const tr=widthAt(tk)*(.82+rng()*.16)
-      size=.2+Math.pow(rng(),1.2)*.18
-      sx=Math.cos(ta)*tr
-      sz=Math.sin(ta)*tr
-      sy=startY+height*tk
-      rot=ta+Math.PI
-      isSitting=true
-    }else{
-      const crowd=i%10
-      const angle=crowd*TAU/10+(rng()-.5)*.38
-      const dist=3.05+Math.pow(rng(),.65)*(2.7+(crowd%3)*.45)
-      sx=Math.cos(angle)*dist
-      sz=Math.sin(angle)*dist
-      size=.42+rng()*.38
-      rot=angle+Math.PI+(rng()-.5)*.8
-      isSitting=rng()<.4
-      sy=0
-    }
-    const bodySquash=.78+rng()*.14
-    const headTilt=(rng()-.5)*.28
-    const bodyY=onTree?sy:(startY-.32)+size*(isSitting?.62:1.05)
-    if(!onTree) sy=bodyY
-    
-    place(sheepBodies,i,sx,bodyY,sz,size,size*bodySquash,size*0.85,0,rot,0)
-    
-    const headX = sx + Math.sin(rot)*size*1.05
-    const headZ = sz + Math.cos(rot)*size*1.05
-    const headY = bodyY + size*0.42
-    place(sheepHeads,i,headX,headY,headZ,size*1.45,size*1.25,size*1.35,headTilt,rot,0)
-    
-    const earSpread = 0.62 * size
-    const earHeight = 0.22 * size
-    place(sheepEarsL,i,headX-Math.cos(rot)*earSpread,headY+earHeight,headZ+Math.sin(rot)*earSpread,size*2.5,size*1.15,size*.7,0,rot,.55)
-    place(sheepEarsR,i,headX+Math.cos(rot)*earSpread,headY+earHeight,headZ-Math.sin(rot)*earSpread,size*2.5,size*1.15,size*.7,0,rot,-.55)
-    
-    const legScaleY=size*(isSitting?.55:1.25)
-    const legWorld=0.45*legScaleY
-    const legY=bodyY-size*bodySquash*.42-legWorld*(isSitting?.2:.42)
-    const legSpreadX=size*.38
-    const legSpreadZ=size*.32
-    const fx=Math.sin(rot), fz=Math.cos(rot)
-    const rx=Math.cos(rot), rz=-Math.sin(rot)
-    place(sheepEyes,i*2,headX+fx*size*.5+rx*size*.24,headY+size*.1,headZ+fz*size*.5+rz*size*.24,size*2.1,size*2.4,size*1.5)
-    place(sheepEyes,i*2+1,headX+fx*size*.5-rx*size*.24,headY+size*.1,headZ+fz*size*.5-rz*size*.24,size*2.1,size*2.4,size*1.5)
-    place(sheepNoses,i,headX+fx*size*.62,headY-size*.02,headZ+fz*size*.62,size*1.35,size*1.05,size*1.15)
-    
-    if (!isSitting) {
-      place(sheepLegsFL,i,sx+Math.sin(rot+0.35)*legSpreadX,legY,sz+Math.cos(rot+0.35)*legSpreadZ,size*.22,legScaleY,size*.22,0,rot,0)
-      place(sheepLegsFR,i,sx+Math.sin(rot-0.35)*legSpreadX,legY,sz+Math.cos(rot-0.35)*legSpreadZ,size*.22,legScaleY,size*.22,0,rot,0)
-      place(sheepLegsBL,i,sx-Math.sin(rot+0.4)*legSpreadX,legY,sz-Math.cos(rot+0.4)*legSpreadZ,size*.22,legScaleY,size*.22,0,rot,0)
-      place(sheepLegsBR,i,sx-Math.sin(rot-0.4)*legSpreadX,legY,sz-Math.cos(rot-0.4)*legSpreadZ,size*.22,legScaleY,size*.22,0,rot,0)
-    } else {
-      place(sheepLegsFL,i,sx+fx*size*.2+rx*size*.22,legY+size*.05,sz+fz*size*.2+rz*size*.22,size*.2,legScaleY,size*.34,.9,rot,0)
-      place(sheepLegsFR,i,sx+fx*size*.2-rx*size*.22,legY+size*.05,sz+fz*size*.2-rz*size*.22,size*.2,legScaleY,size*.34,.9,rot,0)
-      place(sheepLegsBL,i,sx-fx*size*.28+rx*size*.16,legY,sz-fz*size*.28+rz*size*.16,size*.2,legScaleY*.8,size*.3,1.15,rot,0)
-      place(sheepLegsBR,i,sx-fx*size*.28-rx*size*.16,legY,sz-fz*size*.28-rz*size*.16,size*.2,legScaleY*.8,size*.3,1.15,rot,0)
-    }
-    
-    for(let f=0;f<6;f++) {
-      const fluffAngle = f*TAU/6 + rng()*0.5
-      const fluffR = size * (0.85 + rng()*0.2)
-      const fluffY = bodyY + (rng()-0.4)*size*bodySquash*0.6
-      place(sheepFluff,i*6+f,
-        sx + Math.cos(fluffAngle)*fluffR*0.7,
-        fluffY,
-        sz + Math.sin(fluffAngle)*fluffR*0.7,
-        size*0.8,size*0.7,size*0.7,
-        rng()*0.3,rng()*TAU,rng()*0.3)
-    }
-    
-    const hasScarf = rng() > 0.5
-    const hasHat = rng() > 0.6
-    const hasBow = rng() > 0.7
-    
-    if (hasScarf) {
-      place(sheepAccessories,i,
-        sx + Math.sin(rot)*size*0.5,
-        bodyY + size*0.25,
-        sz + Math.cos(rot)*size*0.5,
-        size,size*0.5,size,Math.PI*0.5,rot,0)
-    } else {
-      place(sheepAccessories,i,0,-1000,0,0.001,0.001,0.001)
-    }
-    
-    if (hasHat) {
-      place(sheepHats,i,headX,headY+size*0.45,headZ,size,size,size,0,rot,0)
-    } else {
-      place(sheepHats,i,0,-1000,0,0.001,0.001,0.001)
-    }
-    
-    if (hasBow) {
-      place(sheepBows,i*2,headX-Math.cos(rot)*size*0.3,headY+size*0.15,headZ+Math.sin(rot)*size*0.3,size*1.2,size*0.6,size*0.8)
-      place(sheepBows,i*2+1,headX-Math.cos(rot)*size*0.3,headY+size*0.15,headZ+Math.sin(rot)*size*0.3,size*0.5,size*0.5,size*0.5)
-    } else {
-      place(sheepBows,i*2,0,-1000,0,0.001,0.001,0.001)
-      place(sheepBows,i*2+1,0,-1000,0,0.001,0.001,0.001)
-    }
-    
-    sheepRows.push({rng:rng(),woolColor:sheepWoolColors[Math.floor(rng()*sheepWoolColors.length)],
-      faceColor:sheepFaceColors[Math.floor(rng()*sheepFaceColors.length)],
-      accessoryColor:accessoryColors[Math.floor(rng()*accessoryColors.length)]})
-    sheepMotion.push(ornamentMotion(new T.Vector3(sx,sy,sz),burstRng,1.8))
+
   }
-  
-  sheepGroup.add(sheepBodies,sheepHeads,sheepEarsL,sheepEarsR,
-    sheepLegsFL,sheepLegsFR,sheepLegsBL,sheepLegsBR,
-    sheepFluff,sheepAccessories,sheepHats,sheepBows,sheepEyes,sheepNoses)
   baubles.add(balls,caps,bands)
-  
+
   const animateBalls=animateOrnaments([[balls],[caps],[bands]],ballMotion)
-  const animateSheep=animateOrnaments([
-    [sheepBodies],[sheepHeads],[sheepEarsL],[sheepEarsR],
-    [sheepLegsFL],[sheepLegsFR],[sheepLegsBL],[sheepLegsBR],
-    [sheepFluff,6],[sheepAccessories],[sheepHats],[sheepBows,2],[sheepEyes,2],[sheepNoses]
-  ],sheepMotion)
-  
   function update(config) {
-    const gold=color(config.bellColor), cranberry=color('#a22642'), ivory=color('#edf0d7'), glass=color('#387e84')
+    const gold=color(config.bellColor), cranberry=color('#e41228'), ivory=color('#fff1ce'), glass=color('#cd1433')
     for(let i=0;i<config.bells;i++){
       const k=ballRows[i]
       balls.setColorAt(i,k<.42?gold:k<.68?cranberry:k<.84?ivory:glass)
     }
-    
-    for(let i=0;i<config.sheep;i++){
-      const sr = sheepRows[i]
-      const woolC = color(sr.woolColor)
-      const faceC = color(sr.faceColor)
-      const accC = color(sr.accessoryColor)
-      
-      sheepBodies.setColorAt(i,woolC)
-      sheepHeads.setColorAt(i,faceC)
-      sheepEarsL.setColorAt(i,faceC)
-      sheepEarsR.setColorAt(i,faceC)
-      sheepLegsFL.setColorAt(i,faceC)
-      sheepLegsFR.setColorAt(i,faceC)
-      sheepLegsBL.setColorAt(i,faceC)
-      sheepLegsBR.setColorAt(i,faceC)
-      
-      for(let f=0;f<6;f++) {
-        sheepFluff.setColorAt(i*6+f,woolC)
-      }
-      
-      sheepAccessories.setColorAt(i,accC)
-      sheepHats.setColorAt(i,accC)
-      sheepBows.setColorAt(i*2,accC)
-      sheepBows.setColorAt(i*2+1,accC)
-    }
-    
-    balls.count=caps.count=config.bells
-    bands.count=config.bells
-    sheepBodies.count=sheepHeads.count=config.sheep
-    sheepEarsL.count=sheepEarsR.count=config.sheep
-    sheepLegsFL.count=sheepLegsFR.count=sheepLegsBL.count=sheepLegsBR.count=config.sheep
-    sheepFluff.count=config.sheep*6
-    sheepAccessories.count=sheepHats.count=config.sheep
-    sheepBows.count=config.sheep*2
-    sheepEyes.count=config.sheep*2
-    sheepNoses.count=config.sheep
-    
-    for(const mesh of [balls,sheepBodies,sheepHeads,sheepEarsL,sheepEarsR,
-      sheepLegsFL,sheepLegsFR,sheepLegsBL,sheepLegsBR,
-      sheepFluff,sheepAccessories,sheepHats,sheepBows]) {
-      if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true
-    }
+
+    balls.count=caps.count=bands.count=config.bells
+    if (balls.instanceColor) balls.instanceColor.needsUpdate=true
   }
-  
-  return { 
-    sheep: sheepGroup, 
-    baubles, 
-    update, 
-    frame(spread,width) {
-      animateBalls(balls.count,spread,width)
-      animateSheep(sheepBodies.count,spread,width)
-    } 
-  }
+
+  return { baubles, update, frame: (spread,width) => animateBalls(balls.count,spread,width) }
 }
 
 export function makeTree(lite, config) {
@@ -603,7 +414,9 @@ export function makeTree(lite, config) {
   trunk.position.y=startY+.68
   body.add(trunk,foliage)
   const bulbs=garland(lite), topper=star(), jewelry=decorations(lite)
-  body.add(bulbs.group,topper.group,jewelry.baubles,jewelry.sheep)
+  const flock=makeFlock(lite)
+  body.add(bulbs.group,topper.group,jewelry.baubles)
+  tree.add(flock.root)
   tree.add(body)
   let particles, previous
   function update(settings) {
@@ -613,13 +426,14 @@ export function makeTree(lite, config) {
       tree.add(particles)
     }
     if(!previous || ['sheep','bells','bellColor'].some(key=>previous[key]!==settings[key])) jewelry.update(settings)
+    if(previous?.sheep!==settings.sheep) flock.update(settings.sheep)
     previous={...settings}
   }
   update(config)
   return {
-    root:tree, update,
-    frame({time,dt,spread,burstWidth,floating,audio,pixels,reduce}) {
-      if(!reduce && floating<.05) tree.rotation.y+=dt*.12
+    root:tree, update, tap:flock.tap, dispose:flock.dispose,
+    frame(state) {
+      const {time,spread,burstWidth,floating,audio,pixels,reduce,camera,heart}=state
       body.visible=floating<.98
       const size=Math.max(.001,1-floating)
       body.scale.setScalar(size)
@@ -629,16 +443,22 @@ export function makeTree(lite, config) {
       const crownWidth=1+.21*dissolve.value
       foliage.scale.set(crownWidth,1,crownWidth)
       if(body.visible)jewelry.frame(spread,burstWidth)
-      topper.mesh.rotation.y=reduce?.07:Math.sin(time*.54)*.7
+      bulbs.group.scale.setScalar(Math.max(.001,1-dissolve.value))
+      trunk.visible=spread<.25
+      topper.group.quaternion.copy(tree.quaternion).invert().multiply(camera.quaternion)
+      topper.mesh.rotation.y=reduce?.07:Math.sin(time*.54)*.22
       topper.mesh.rotation.z=reduce?.04:Math.sin(time*.61)*.085
-      topper.group.scale.setScalar(1+audio*.19)
+      topper.group.scale.setScalar(1.13+audio*.19+.032*Math.sin(time*2))
       topper.lamp.intensity=3+audio*12
       for(const points of [particles,bulbs.points,topper.glow]) {
         const u=points.material.uniforms
         u.time.value=time;u.pixels.value=pixels;u.audio.value=audio
       }
       const u=particles.material.uniforms
+      u.heart.value=heart
+      u.beat.value=Math.pow(.5+.5*Math.sin(time*4.3),4)
       u.spread.value=spread;u.floating.value=floating;u.burstWidth.value=burstWidth
+      return flock.frame({...state, spread:Math.max(spread,floating)})
     },
   }
 }
