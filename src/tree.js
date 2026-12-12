@@ -132,6 +132,7 @@ const pointVertex=`
   varying vec3 vColor;
   varying float vKind;
   varying float vBurst;
+  varying float vCore;
   void main(){
     float s=seed*6.283185;
     vec3 target=position+drift;
@@ -156,7 +157,16 @@ const pointVertex=`
     float sparkle=mix(.67+.68*pow(wave,2.),.93+.21*wave+.23*chase,garland);
     vColor=color*(sparkle+audio*.35)*(1.+1.38*vBurst);
     vColor=mix(vColor,mix(vec3(2.,.06,.12), vec3(1.4,.72,.21),step(.79,fract(37.*seed)))*wave,heart);
+    vCore=garland>.5?.25:.42;
     vKind=kind;
+    if (kind < 0.) {
+      float trail = fract(time*.24-3.*seed);
+      float surge = (1.-smoothstep(0.,.47,trail))*smoothstep(0.,.035,trail);
+      p.y += .09*sin(time*2.3+seed*67.);
+      vColor *= (.076+surge*.85+audio*.42);
+      vCore = kind == -2. ? .38 : .012;
+      vKind = kind == -2. ? .52 : 0.;
+    }
     vec4 mv=modelViewMatrix*vec4(p,1.);
     float sparkSize=size+vBurst*(3.8+5.1*seed*seed)+heart*2.;
     gl_PointSize=clamp(sparkSize*pixels*35./max(1.,-mv.z)*(1.+audio*.045),1.,94.);
@@ -167,6 +177,7 @@ const pointFragment=`
   varying vec3 vColor;
   varying float vKind;
   varying float vBurst;
+  varying float vCore;
   void main(){
     vec2 p=gl_PointCoord*2.-1.;
     float r=length(p);
@@ -175,7 +186,7 @@ const pointFragment=`
     float glint=exp(-abs(p.x)*36.-abs(p.y)*6.)+exp(-abs(p.y)*41.-abs(p.x)*6.);
     float brightness=halo*(.66+.17*vBurst)+core*.82+glint*vKind*1.1;
     if(brightness<.015)discard;
-    gl_FragColor=vec4(vColor+core*.55,brightness);
+    gl_FragColor=vec4(vColor+core*vCore,brightness);
     #include <colorspace_fragment>
   }
 `
@@ -195,14 +206,14 @@ export function makePoints(rows, garland=false) {
 function particleRows(count, config) {
   const rng=random(4618)
   const burstRng=random(28749)
-  const tints=[config.primary,config.accent,'#fff2d5','#a6defb'].map(color)
+  const tints=[config.primary,config.accent,'#fff2d5','#2cfaff','#b15aff','#ff469b'].map(color)
   return Array.from({length:count},()=>{
     const t=Math.pow(rng(),1.36)*.99
     const angle=rng()*TAU, r=widthAt(t)*(.55+rng()*.49)
     const y=startY+height*t+(rng()-.5)*.43
     const x=Math.cos(angle)*r,z=Math.sin(angle)*r
     const p=rng(), bright=rng()
-    const tint=tints[p<.62?0:p<.80?1:p<.92?2:3].clone().multiplyScalar(.14+bright*.58)
+    const tint=tints[p<.36?0:p<.51?1:p<.62?2:p<.77?3:p<.91?4:5].clone().multiplyScalar(.14+bright*.58)
     const target=burstTarget(burstRng)
     return {
       position:[x,y,z],drift:[target.x-x,target.y-y,target.z-z],
@@ -234,20 +245,38 @@ function garland(lite) {
   const segments=lite?490:720
   group.add(curveLine(curve,.012,gold,segments,5),curveLine(secondary,.008,champagne,segments,5))
   const bulbs=[]
-  const colors=['#ffac45','#ffd38a','#fff0c6','#ff8639','#ffca5e'].map(color)
+  const colors=['#ffac45','#ffd38a','#fff0c6','#ff2265','#18faff','#9845ff','#ff8027','#69ffc8'].map(color)
   const count=lite?230:294
   for(let i=0;i<count;i++) {
     const progress=i/(count-1)
     const pos=(i%3===0?secondary:curve).getPointAt(progress)
-    const accent=i%11===4 || i%11===8
+    const accent=i%4<2
     const glint=i%17===0
-    const tint=colors[glint?2:accent?(i%2?3:4):i%3===0?1:0]
+    const tint=colors[glint?2:accent?3+Math.floor(i/4)%5:i%3===0?1:0]
     bulbs.push({position:pos.toArray(),drift:[0,0,0],color:tint.clone().multiplyScalar(glint?1.78:1.39).toArray(),
-      seed:rng(),size:glint?34:accent?19:13+rng()*6,kind:glint?.85:accent?.10:0})
+      seed:rng(),size:glint?33:accent?25:13+rng()*6,kind:glint?.85:accent?.10:0})
   }
   // A lower intensity, larger halo creates a warm pool of light on the foliage.
   for(const lamp of bulbs.slice().filter((_,i)=>i%3===0)) {
-    bulbs.push({...lamp, color:[.15,.046,.007], size:38, kind:0})
+    bulbs.push({...lamp, color:lamp.color.map(c=>c*.125), size:46, kind:0})
+  }
+  // A second helix outside the branches carries travelling waves of colour.
+  // Render the soft edge and the bright centre together in a single point cloud.
+  const countTrail=lite?680:1160
+  const ribbon=[4,7,5,3,1,4,5,3,0].map(i=>colors[i])
+  for(let i=0;i<countTrail;i++) {
+    const t=i/countTrail, angle=t*TAU*2.56+.8
+    const r=widthAt(t)+.54+1.46*(1-t)+.34*Math.sin(angle*2)
+    const twist=TAU*t*19
+    const x=r*Math.cos(angle),y=startY+1.35+(height-1.28)*t,z=r*Math.sin(angle)-2.3*(1-T.MathUtils.smoothstep(t,0,.26))
+    const stop=Math.floor(t*8)
+    const tint=ribbon[stop].clone().lerp(ribbon[stop+1],8*t%1)
+    const spark=i%11===0
+    const offset=spark?(rng()-.5)*.46:.058*Math.sin(twist)
+    bulbs.push({position:[x,y+offset,z+.055*Math.cos(twist)],drift:[0,0,0],
+      color:tint.multiplyScalar(spark?1.25:.47).toArray(),seed:t,size:spark?15:6,kind:spark?-2:-1})
+    if(i%4===0)bulbs.push({position:[x,y,z],drift:[0,0,0],color:tint.multiplyScalar(.215).toArray(),
+      seed:t,size:28,kind:-3})
   }
   const points=makePoints(bulbs,true)
   group.add(points)
@@ -386,10 +415,11 @@ function decorations(lite) {
 
   const animateBalls=animateOrnaments([[balls],[caps],[bands]],ballMotion)
   function update(config) {
-    const gold=color(config.bellColor), cranberry=color('#e41228'), ivory=color('#fff1ce'), glass=color('#cd1433')
+    const gold=color(config.bellColor), cranberry=color('#e41228'), ivory=color('#fff1ce')
+    const gems=[color('#00ccd9'),color('#973dfe'),color('#ff2583'),color('#349bff')]
     for(let i=0;i<config.bells;i++){
       const k=ballRows[i]
-      balls.setColorAt(i,k<.42?gold:k<.68?cranberry:k<.84?ivory:glass)
+      balls.setColorAt(i,k<.26?gold:k<.51?cranberry:k<.63?ivory:gems[i%4])
     }
 
     balls.count=caps.count=bands.count=config.bells
@@ -426,7 +456,7 @@ export function makeTree(lite, config) {
       tree.add(particles)
     }
     if(!previous || ['sheep','bells','bellColor'].some(key=>previous[key]!==settings[key])) jewelry.update(settings)
-    if(previous?.sheep!==settings.sheep) flock.update(settings.sheep)
+    if(!previous || ['sheep','action','outfit'].some(key=>previous[key]!==settings[key])) flock.update(settings)
     previous={...settings}
   }
   update(config)
@@ -443,7 +473,9 @@ export function makeTree(lite, config) {
       const crownWidth=1+.21*dissolve.value
       foliage.scale.set(crownWidth,1,crownWidth)
       if(body.visible)jewelry.frame(spread,burstWidth)
-      bulbs.group.scale.setScalar(Math.max(.001,1-dissolve.value))
+      // Shrinking the helix alone leaves every screen-sized light on one pixel.
+      bulbs.group.visible=dissolve.value<.96
+      bulbs.group.scale.setScalar(1-dissolve.value)
       trunk.visible=spread<.25
       topper.group.quaternion.copy(tree.quaternion).invert().multiply(camera.quaternion)
       topper.mesh.rotation.y=reduce?.07:Math.sin(time*.54)*.22

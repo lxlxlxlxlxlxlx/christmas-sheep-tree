@@ -167,7 +167,6 @@ export function createWorld(element, options) {
   function burst() {
     interruptTour()
     pulse=1.15
-    onSpark(.5-camera.view.offsetX/camera.view.width,.48,42)
   }
   function assemble() {
     reset()
@@ -264,7 +263,7 @@ export function createWorld(element, options) {
     } else zoomStart=null
     if(gesture!==lastGesture){
       if(gesture==='fist'){pulse=0;gathering=false}
-      if(['open','pinch','fist','victory'].includes(gesture))onSpark(current.x,current.y,22)
+      if(['thumb','pinch','fist','victory'].includes(gesture))onSpark(current.x,current.y,22)
       lastGesture=gesture
     }
   }
@@ -284,7 +283,10 @@ export function createWorld(element, options) {
     } : mouse
     const hold=pointer && now-pointer.at>=380
     const exploding=hold || current?.gesture==='open' || pulse>0
-    if(exploding)gathering=false
+    if(exploding) {
+      gathering=false
+      if(status!=='burst')onSpark(.5-camera.view.offsetX/camera.view.width,.48,42,true)
+    }
     pulse=Math.max(0,pulse-dt)
     spread=fit(spread,exploding?1:gathering?remaining/5:0,exploding?5.4:4.2,dt)
     if(spread<.0008)spread=0

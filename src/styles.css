@@ -71,7 +71,8 @@ button svg{stroke-width:1.7}
 .topbar{top:max(env(safe-area-inset-top),3.8vh)}
 .brand,.header-actions,.dock,.hints,.primary,.edit,.toast{display:flex;align-items:center;justify-content:center}
 .brand{gap:11px;font:600 30px/1 var(--serif);color:var(--paper);text-shadow:0 2px 12px #03112e}
-.brand svg,.brand em{color:var(--gold)}
+.brand-icon{width:43px;height:40px}
+.brand em{color:var(--gold)}
 .brand em{font-weight:600}
 .header-actions{gap:12px;pointer-events:auto}
 .icon-button{display:grid;place-items:center;width:43px;height:43px;border-radius:50%;background:#061a3b73;backdrop-filter:blur(16px);border:1px solid #e2edff52;color:#fff3d9}
@@ -112,7 +113,7 @@ button svg{stroke-width:1.7}
 .camera video{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;transform:scaleX(-1)}
 .camera span{display:block;padding:9px;font-size:12px;text-align:center;color:var(--paper)}
 .camera button{position:absolute;right:5px;top:5px;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:#081833cc}
-.guide-lamb{width:108px;height:108px;background:url('./art/flock.webp') 50% 100% / 300% 200%;margin:22px auto 0}
+.guide-lamb{display:block;width:118px;height:118px;border-radius:50%;margin:20px auto 0;border:2px solid var(--gold)}
 .help-list .primary{width:100%;margin-top:18px}
 .panel{background:linear-gradient(148deg,#112e4f,#081731 72%);border-color:#e6ebff33}
 .panel::backdrop{background:#010a1d73;backdrop-filter:blur(4px)}
@@ -139,7 +140,7 @@ button svg{stroke-width:1.7}
   :root{--edge:16px}
   .topbar{top:max(env(safe-area-inset-top),16px)}
   .brand{font-size:23px;gap:6px}
-  .brand svg{width:32px;height:32px}
+  .brand-icon{width:36px;height:32px}
   .icon-button{width:36px;height:36px}
   .icon-button svg{width:17px;height:17px}
   .header-actions{gap:8px}
@@ -179,4 +180,40 @@ button svg{stroke-width:1.7}
 @media(max-aspect-ratio:1.04) and (max-height:730px){
   .gesture{top:71vh;min-height:38px}
   .footer{bottom:max(6px,env(safe-area-inset-bottom))}
+}
+
+.picker-title,.mix,.gallery-tools,.viewer header,.viewer footer{display:flex;align-items:center;gap:8px}
+.picker-title{justify-content:space-between;margin-bottom:12px}
+.picker-title h3{margin:0}
+.mix,.restore{font-size:12px;color:#cedced}
+.mix{padding:6px 10px;border:1px solid var(--line);border-radius:24px}
+.mix[aria-pressed=true],.gallery-tools [aria-pressed=true]{color:var(--gold);border-color:#ffdc9d99;background:#ffdc9d1c}
+.outfits{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-bottom:20px}
+.outfits button{position:relative;overflow:hidden;background:#09162b;border:1px solid var(--line);border-radius:10px;font-size:12px}
+.outfits img{display:block;width:100%;aspect-ratio:1;object-fit:cover}
+.outfits span{display:block;padding:6px 0}
+.outfits button[aria-pressed=true]{border-color:var(--gold);background:var(--gold);color:var(--ink)}
+.outfits i{display:grid;place-items:center;background:var(--gold);position:absolute;right:5px;top:5px;width:19px;height:19px;border-radius:50%}
+.gallery-tools{justify-content:space-between}
+.gallery-tile{aspect-ratio:auto;border:1px solid #ffebc969;border-radius:10px}
+.photo-open{display:block;width:100%;background:#0a1a32}
+.photo-open img{aspect-ratio:1;height:auto;transition:filter .25s}
+.photo-open span{display:block;padding:9px;font-size:13px;color:#ffe7b9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.photo-open:focus-visible{outline-offset:-3px}
+.photo-open:hover img,.outfits button:hover img{filter:brightness(1.15)}
+.viewer{width:100vw;max-width:none;height:100dvh;max-height:none;margin:0;border:0;padding:0;background:transparent;color:var(--paper)}
+.viewer[open]{display:grid;place-items:center}
+.viewer::backdrop{background:#020919eb}
+.viewer-shell{width:min(90vw,calc(100dvh - 166px),800px)}
+.viewer header{gap:15px;margin-bottom:12px}
+.viewer header strong{margin-right:auto;font:600 20px var(--serif);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.viewer span{color:var(--gold);font-size:14px;white-space:nowrap}
+.viewer .icon-button{flex-shrink:0}
+.viewer img{display:block;width:100%;aspect-ratio:1;object-fit:contain;border-radius:10px;background:#040b1b;box-shadow:0 0 0 1px #ffe4ad66}
+.viewer footer{justify-content:space-between;margin-top:16px}
+.viewer .wear{min-height:39px;padding:8px 20px;font-size:13px}
+@media(max-height:490px) and (orientation:landscape){
+  .viewer-shell{width:min(94vw,560px)}
+  .viewer img{height:calc(100dvh - 118px)}
+  .viewer footer,.viewer header{margin:7px 0}
 }

@@ -1,11 +1,12 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
-  Aperture, CircleHelp, ImagePlus, Images, Music2, Pause, PenLine, Play, RotateCcw,
+  Aperture, ThumbsUp, ChevronLeft, ChevronRight, Check, Shirt, Shuffle, CircleHelp, ImagePlus, Images, Music2, Pause, PenLine, Play, RotateCcw,
   Settings2, Heart, Orbit, Sparkles, Trash2, TreePine, Upload, X, Hand, HandGrab, Pointer,
   Maximize, Minimize, Camera, MoveHorizontal, ScanLine, Mouse, Stars,
 } from 'lucide-react'
-import { dateCountdown, defaultPhotos, localRead, localWrite, photoStorage } from './data'
+import { dateCountdown, portraits, outfits, actions, localRead, localWrite, photoStorage } from './data'
+import sheepLogo from './art/sheep.svg'
 import { useSound } from './sound'
 import { labels, useHands } from './hands'
 import { useSparkles } from './sparkles'
@@ -16,6 +17,7 @@ import './styles.css'
 
 const lite=new URLSearchParams(location.search).has('lite')
 const initialSettings={
+  outfit:-1,action:'auto',
   particles:lite?1500:6000,sheep:lite?18:26,bells:lite?86:138,
   primary:'#ffd98a',accent:'#ff5964',bellColor:'#f2c14e',
 }
@@ -69,6 +71,26 @@ function Range({label,value,min,max,step,onChange}) {
 function Settings({settings,setSettings,mode,setMode,sound,assemble}) {
   const set=(key,value)=>setSettings(previous=>({...previous,[key]:value}))
   return <>
+    <section className="panel-section">
+      <div className="picker-title">
+        <h3>羊群换装</h3>
+        <button className="mix" aria-pressed={settings.outfit===-1} onClick={()=>set('outfit',-1)}><Shuffle size={14}/> 缤纷混搭</button>
+      </div>
+      <div className="outfits">
+        {outfits.map((name,i)=><button key={name} aria-pressed={settings.outfit===i} onClick={()=>set('outfit',i)}>
+          <img src={portraits[i].url} alt=""/><span>{name}</span>
+          {settings.outfit===i&&<i><Check size={14}/></i>}
+        </button>)}
+      </div>
+      <div className="picker-title">
+        <h3>羊群动作</h3>
+        <button className="mix" aria-pressed={settings.action==='auto'} onClick={()=>set('action','auto')}><Sparkles size={14}/> 自由表演</button>
+      </div>
+      <div className="segmented" aria-label="羊群动作">
+        {actions.map(([id,name])=>
+          <button key={id} aria-pressed={settings.action===id} onClick={()=>set('action',id)}>{name}</button>)}
+      </div>
+    </section>
     <section className="panel-section">
       <h3>圣诞音乐</h3>
       <div className="track">
@@ -153,32 +175,84 @@ function BlessingForm({name,message,onSave,onClose}) {
   </div>
 }
 
-function Gallery({items,upload,remove,notice,illustrations,setIllustrations}) {
+function PhotoViewer({items,initial,close,wear}) {
+  const ref=useRef(null), touch=useRef(null)
+  const [index,setIndex]=useState(initial)
+  const item=items[index]
+  const move=step=>setIndex(i=>(i+step+items.length)%items.length)
+  useEffect(()=>{
+    const dialog=ref.current
+    dialog.showModal()
+    return ()=>dialog.close()
+  },[])
+  return <dialog ref={ref} className="viewer" aria-label="查看照片"
+    onClick={e=>{if(e.target===ref.current)close()}}
+    onCancel={e=>{e.preventDefault();e.stopPropagation();close()}}
+    onKeyDown={e=>{
+      if(e.key==='ArrowLeft')move(-1)
+      if(e.key==='ArrowRight')move(1)
+    }}>
+    <div className="viewer-shell">
+      <header>
+        <strong aria-live="polite">{item.name}</strong>
+        <span>{index+1} / {items.length}</span>
+        <button className="icon-button" aria-label="关闭照片" onClick={close}><X size={19}/></button>
+      </header>
+      <img src={item.url} alt={item.name}
+        onTouchStart={e=>{touch.current=e.touches[0].clientX}}
+        onTouchEnd={e=>{
+          const dx=e.changedTouches[0].clientX-touch.current
+          if(touch.current!=null && Math.abs(dx)>48)move(dx<0?1:-1)
+          touch.current=null
+        }}/>
+      <footer>
+        <button className="icon-button" aria-label="上一张" disabled={items.length<2} onClick={()=>move(-1)}><ChevronLeft/></button>
+        {item.action?<button className="primary wear" onClick={()=>wear(item)}><Shirt size={16}/> 穿上同款</button>:<span>{item.default?'圣诞合影':'我的照片'}</span>}
+        <button className="icon-button" aria-label="下一张" disabled={items.length<2} onClick={()=>move(1)}><ChevronRight/></button>
+      </footer>
+    </div>
+  </dialog>
+}
+
+function Gallery({items,upload,remove,restore,notice,illustrations,setIllustrations,wear}) {
+  const [opened,setOpened]=useState(null)
+  const [managing,setManaging]=useState(false)
+  const hidden=items.filter(item=>item.default).length<portraits.length
   return <div className="gallery-panel">
-    <p>添加照片后，相框会出现在树旁。轻点相框可让它翻转、淡出。照片只保存在当前浏览器。</p>
-    <FileButton accept="image/jpeg,image/png,image/webp" multiple onFiles={upload}><ImagePlus size={16}/> 上传照片</FileButton>
-    <label className="illustrations"><input type="checkbox" checked={illustrations} onChange={e=>setIllustrations(e.target.checked)}/> 在树旁展示冬夜插画</label>
+    <p>点开肖恩的单人照，试穿同款。你上传的照片会挂在树旁，只保存在当前浏览器。</p>
+    <div className="gallery-tools">
+      <FileButton accept="image/jpeg,image/png,image/webp" multiple onFiles={upload}><ImagePlus size={16}/> 上传照片</FileButton>
+      {hidden&&<button className="restore" onClick={restore}>恢复默认照片</button>}
+      <button className="secondary" aria-pressed={managing} onClick={()=>setManaging(!managing)}>{managing?'完成':'管理'}</button>
+    </div>
+    <label className="illustrations"><input type="checkbox" checked={illustrations} onChange={e=>setIllustrations(e.target.checked)}/> 在树旁展示肖恩的圣诞照</label>
     {notice&&<p className="notice" role="status">{notice}</p>}
     <div className="gallery-grid">
       {items.map(item=><figure className="gallery-tile" key={item.id}>
-        <img src={item.url} alt={item.name} loading="lazy"/>
-        <button type="button" className="remove-photo" aria-label={'删除 '+item.name} onClick={()=>remove(item)}><Trash2 size={15}/></button>
+        <button className="photo-open" aria-label={'查看 '+item.name} onClick={()=>setOpened(item.id)}>
+          <img src={item.url} alt={item.name} loading="lazy"/>
+          <span>{item.name}</span>
+        </button>
+        {(managing||!item.default)&&<button type="button" className="remove-photo" aria-label={'删除 '+item.name} onClick={()=>remove(item)}><Trash2 size={15}/></button>}
       </figure>)}
     </div>
     {!items.length&&<p className="gallery-empty">相册里还没有照片。</p>}
+    {opened&&<PhotoViewer initial={items.findIndex(item=>item.id===opened)} items={items} close={()=>setOpened(null)} wear={wear}/>}
   </div>
 }
 
 function Guide({start}) {
   return <div className="help-list">
-    <div className="guide-lamb" aria-hidden="true"/>
+    <img className="guide-lamb" src={portraits[6].url} alt=""/>
     {start?<p>开启摄像头后，面向镜头伸手。画面仅在本机识别，切到后台时相机会自动关闭。</p>:<>
-      <p><Mouse/><span><strong>摸摸小羊</strong>轻点小羊让它跳起来，长按空白处绽放星光。</span></p>
+      <p><Mouse/><span><strong>摸摸小羊</strong>轻点小羊让它跳起来，长按空白处放烟花。</span></p>
+      <p><Shirt/><span><strong>换装和动作</strong>在「装扮」里搭配服装和动作。打开「相册」看单人照，也能直接穿上同款。</span></p>
       <p><MoveHorizontal/><span><strong>环绕与缩放</strong>拖动旋转，滚轮或双指缩放。点「回正」恢复初始视角。</span></p>
       <p><Orbit/><span><strong>巡游</strong>穿过树下的羊群，再绕树飞向星光。拖动画面或点「退出」返回。</span></p>
       <p><TreePine/><span><strong>点亮圣诞树</strong>在「装扮」里选「重玩五次点亮」，再轻点空白处五次。</span></p>
     </>}
-    <p><Hand/><span><strong>张开手掌</strong>让小羊和星光飞向四周，握拳聚拢。</span></p>
+    <p><ThumbsUp/><span><strong>竖起拇指</strong>每次点赞切换一套服装，放下再举起可以继续换。</span></p>
+    <p><Hand/><span><strong>张开手掌</strong>放烟花，让小羊和星光飞向四周，握拳聚拢。</span></p>
     <p><Pointer/><span><strong>伸出食指</strong>左右划动，转动圣诞树。</span></p>
     <p><HandGrab/><span><strong>捏合拇指和食指</strong>对准小羊捏住带它飞，松手送它回家。</span></p>
     <p><Heart/><span><strong>比个耶</strong>伸出食指和中指，把星光变成跳动的爱心。</span></p>
@@ -198,8 +272,7 @@ function App() {
   const [touring,setTouring]=useState(false)
   const [full,setFull]=useState(false)
   const [error,setError]=useState(false)
-  const [defaults]=useState(defaultPhotos)
-  const [illustrations,setIllustrations]=useState(false)
+  const [illustrations,setIllustrations]=useState(()=>localRead('sheep-tree:frames',false))
   const [removed,setRemoved]=useState(()=>localRead(storageKeys.removed,[]))
   const [uploads,setUploads]=useState([])
   const [notice,setNotice]=useState('')
@@ -207,12 +280,18 @@ function App() {
   const sound=useSound(audio)
   const hands=useHands(hand)
   const sparks=useSparkles(hand)
+  const lastChange=useRef(-Infinity)
+  useEffect(()=>{
+    if(hands.gesture!=='thumb' || performance.now()-lastChange.current<950)return
+    lastChange.current=performance.now()
+    setSettings(current=>({...current,outfit:current.outfit>=outfits.length-1?-1:current.outfit+1}))
+  },[hands.gesture])
   useEffect(()=>{
     const sync=()=>setFull(Boolean(document.fullscreenElement))
     document.addEventListener('fullscreenchange',sync)
     return ()=>document.removeEventListener('fullscreenchange',sync)
   },[])
-  const photos=[...defaults.filter(item=>!removed.includes(item.id)),...uploads]
+  const photos=[...portraits.filter(item=>!removed.includes(item.id)),...uploads]
   const sceneSettings=useRef(null)
   sceneSettings.current={settings,photos:illustrations?photos:uploads,mode}
 
@@ -254,6 +333,7 @@ function App() {
   },[])
   useEffect(()=>{world.current?.config(settings)},[settings])
   useEffect(()=>{world.current?.setMode(mode)},[mode])
+  useEffect(()=>{localWrite('sheep-tree:frames',illustrations)},[illustrations])
   useEffect(()=>{world.current?.photos(illustrations?photos:uploads)},[uploads,removed,illustrations])
 
   async function uploadPhotos(files) {
@@ -297,6 +377,16 @@ function App() {
     photoUrls.current.delete(item.url)
     URL.revokeObjectURL(item.url)
   }
+  function wear(item) {
+    setSettings(current=>({...current,outfit:item.outfit,action:item.action,sheep:current.sheep||initialSettings.sheep}))
+    setPanel(null)
+    setMode('tree')
+    world.current?.reset()
+  }
+  function restore() {
+    setRemoved([])
+    localWrite(storageKeys.removed,[])
+  }
   function saveBlessing(next) {
     const value=(next.name||'').trim().replace(/\s+/g,' ')
     const wish=(next.message||'').trim().replace(/\s+/g,' ')||'圣诞快乐'
@@ -315,11 +405,7 @@ function App() {
     <div className="scene-shade" aria-hidden="true"/>
     <header className="topbar">
       <div className="brand">
-        <svg width="39" height="39" viewBox="0 0 44 44" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <path d="M10 21C2 19 4 11 10 11Q9 4 17 6Q22 0 27 6Q34 4 34 11C41 11 41 20 35 21Q39 29 33 31Q32 39 24 37Q19 41 14 36Q6 35 8 28Q3 25 10 21Z"/>
-          <path d="M13 17C9 16 4 18 2 24Q8 27 13 21C12 39 32 39 31 21Q36 27 42 24Q39 16 31 17M13 17Q16 11 22 14Q27 11 31 17M20 26Q22 28 24 26"/>
-          <circle cx="17.5" cy="21" r="1" fill="currentColor"/><circle cx="26.5" cy="21" r="1" fill="currentColor"/>
-        </svg>
+        <img className="brand-icon" src={sheepLogo} alt=""/>
         <span>Flock <em>Noël</em></span>
       </div>
       <div className="header-actions">
@@ -365,7 +451,7 @@ function App() {
     {panel&&<Panel key={panel} kind={panel} close={()=>setPanel(null)}>
       {panel==='settings'&&<Settings settings={settings} setSettings={setSettings} mode={mode} setMode={setMode} sound={sound}
         assemble={()=>{setPanel(null);setMode('tree');world.current?.assemble()}}/>}
-      {panel==='gallery'&&<Gallery items={photos} illustrations={illustrations} setIllustrations={setIllustrations} upload={uploadPhotos} remove={deletePhoto} notice={notice}/>}
+      {panel==='gallery'&&<Gallery items={photos} wear={wear} restore={restore} illustrations={illustrations} setIllustrations={setIllustrations} upload={uploadPhotos} remove={deletePhoto} notice={notice}/>}
       {panel==='name'&&<BlessingForm name={name} message={message} onSave={saveBlessing} onClose={()=>setPanel(null)}/>}
       {panel==='help'&&<Guide/>}
       {panel==='hands'&&<Guide start={()=>{setPanel(null);hands.start()}}/>}

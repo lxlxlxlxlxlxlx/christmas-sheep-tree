@@ -148,6 +148,12 @@ export function makeGallery(reduce, renderer) {
       const angle = index * 2.399963 + .53
       const radius = 8 + Math.floor(index / 8) % 3 * .47
       const home = new T.Vector3(Math.sin(angle) * radius, -3.67 + (index * 7 % 9) * .60, Math.cos(angle) * radius)
+      if (item.default) {
+        // Frame the silhouette, with a clear strip in front for the dancers.
+        const slot = item.slot
+        const row = Math.floor(slot / 2), side = slot % 2 ? 1 : -1
+        home.set(side * [7.54, 6.15, 5.16, 3.98][row], -1.96 + row * 2.35, [1.2, .7, 1, .5][row])
+      }
       const group = new T.Group()
       group.position.copy(home)
       group.scale.setScalar(.87)

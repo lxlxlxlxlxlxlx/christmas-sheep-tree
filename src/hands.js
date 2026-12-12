@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 
 export const labels = {
   searching:'请把手放进画面', idle:'已识别手掌', open:'张开 · 星光绽放',
-  victory:'比耶 · 许愿爱心', fist:'握拳 · 聚拢', point:'食指 · 左右旋转', pinch:'捏合 · 拎起小羊', zoom:'双手 · 缩放',
+  thumb:'点赞 · 切换装扮', victory:'比耶 · 许愿爱心', fist:'握拳 · 聚拢', point:'食指 · 左右旋转', pinch:'捏合 · 拎起小羊', zoom:'双手 · 缩放',
 }
 const distance=(a,b,ratio)=>Math.hypot((a.x-b.x)*ratio, a.y-b.y)
 const clamp=n=>Math.min(.995, Math.max(.005,n))
@@ -24,7 +24,12 @@ export function recognize(hands, ratio, last) {
   const n=straight.filter(Boolean).length
   const close=d(4,8)/size<(last==='pinch'?.53:.32)
   let gesture='idle', target=palm
-  if(close && (n>=1 || d(8,0)>size*1.25)){
+  const raisedThumb=n===0 && h[4].y<Math.min(h[5].y,h[9].y,h[8].y)-.26*size
+    && h[2].y-h[4].y>.48*size && d(4,8)>.47*size
+  if(raisedThumb){
+    gesture='thumb'
+    target=h[4]
+  } else if(close && (n>=1 || d(8,0)>size*1.25)){
     gesture='pinch'
     target={x:(h[4].x+h[8].x)/2,y:(h[4].y+h[8].y)/2}
   } else if(n===0)gesture='fist'
@@ -127,7 +132,7 @@ export function useHands(hand) {
           }
           lastSeen=now
           if(sample.gesture!==candidate){candidate=sample.gesture;since=now}
-          if(candidate!==stable && now-since>=(candidate==='pinch'?35:78)){
+          if(candidate!==stable && now-since>=(candidate==='thumb'?210:candidate==='pinch'?35:78)){
             stable=candidate
             setGesture(stable)
           }
